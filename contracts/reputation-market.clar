@@ -1,29 +1,11 @@
-;; title: reputation-market
-;; version:
-;; summary:
-;; description:
+;; Minimal, compilable placeholder contract for development
 
-;; traits
-;;
+(define-constant VERSION u1)
 
-;; token definitions
-;;
+(define-read-only (get-version)
+  VERSION
+)
 
-;; constants
-;;
-
-;; data vars
-;;
-
-;; data maps
-;;
-
-;; public functions
-;;
-
-;; read only functions
-;;
-
-;; private functions
-;;
-
+(define-public (ping)
+  (ok true)
+)
