@@ -1,0 +1,93 @@
+ 1 Contract reputation-market.clar
+Why
+A single, comprehensive contract prevents dependency risks and simplifies integration. It allows buyers to create reviews for sellers, calculates reputation aggregates, introduces minimal-stake friction to mitigate spam, and supports community flagging that can automatically hide malicious reviews, all without relying on any external contract.
+
+Data structure
+Sellers map: principal -> { alias: (optional (string-utf8 32)), joined-height: uint, is-active: bool }
+
+Tracks optional public alias, join height, and active status.
+
+Reviews map: uint -> { seller: principal, reviewer: principal, rating: uint, comment: (optional (string-utf8 280)), created-at: uint, updated-at: (optional uint), helpful: uint, is-hidden: bool }
+
+Core review record with immutable seller/reviewer references and moderation flags.
+
+Review counters: var last-review-id: uint
+
+Monotonic ID ensures easy indexing and immutability guarantees.
+
+Per-seller aggregates map: principal -> { count: uint, sum: uint }
+
+Maintains O(1) updates and read-only aggregate queries (average, Bayesian average) without scanning storage.
+
+Stake maps:
+
+reviewer-stakes: principal -> uint
+
+review-stake: uint -> uint
+
+Require a minimal STX deposit per review; it’s refundable unless the review is auto-hidden due to flags.
+
+Flags map: uint -> { count: uint, resolved: bool }
+
+Tracks community flags; auto-hides once threshold is reached.
+
+Config constants: e.g., MIN_RATING, MAX_RATING, EDIT_WINDOW, MIN_STAKE, FLAG_THRESHOLD, PRIOR_MEAN_X100, PRIOR_WEIGHT
+
+Tunable, transparent protocol parameters.
+
+Rationale
+Principal-as-seller ID: Principals are the most reliable, native identity in Stacks. It avoids link tables and cross-validation.
+
+O(1) aggregates: Keeping {count, sum} per seller allows constant-time average calculations and cheap reads for UIs.
+
+Stake-based friction: A small STX stake per review curbs spam and brigading. Stakes are held by the contract; malicious/hidden reviews lose stake, and reviewers of legitimate reviews can reclaim.
+
+Community flagging: A simple, threshold-based mechanism reduces complexity while providing credible moderation. Hidden reviews stop influencing aggregates by reversing their contribution.
+
+Safe edit rules: Reviewers can edit within a block-time window; aggregates are adjusted accordingly to preserve correctness.
+
+
+How to use it
+Register sellers: Sellers call register-seller with an optional alias. They can toggle is-active to temporarily suspend new reviews.
+
+Fund reviewers: Reviewers call deposit-stake to fund their escrow balance with microstacks.
+
+Create reviews: Reviewers call create-review with seller principal, rating 1–5, optional comment, and the stake amount (≥ MIN-REVIEW-STAKE).
+
+Edit reviews: Within EDIT_WINDOW blocks, reviewers can edit; aggregates update atomically.
+
+Flag spam/abuse: Anyone can flag a review once. When flags reach FLAG-THRESHOLD, the review is hidden, removed from aggregates, and its stake is slashed to the seller.
+
+Reclaim stake: If a review remains visible, the reviewer can reclaim their stake.
+
+Read data: UIs read get-aggregates, get-average-x100, get-bayesian-average-x100, get-review, and get-seller.
+
+Clarinet best practices alignment
+One contract, no dependencies: Atomic, self-contained logic with no external calls.
+
+Deterministic parameters: Tunable constants defined at the top; easy to review and test.
+
+Explicit error codes: Consistent, reusable error constants simplify tests and client UX.
+
+Read-only views: Cheap and predictable reads for off-chain indexers and front-ends.
+
+Integer-safe math: Averages returned as x100 integers; no floating-point emulation.
+
+Suggested tests and scenarios
+Happy paths:
+
+Register seller, deposit stake, create review, verify aggregates, reclaim stake.
+
+Edge cases:
+
+Edit within window vs after window, self-review rejection, invalid rating bounds.
+
+Multiple flags reaching threshold; verify aggregate reversal and stake slashing.
+
+Withdraw more stake than balance should fail; reclaim after slashing should fail.
+
+Aggregation checks:
+
+Multiple reviews for a seller with mixed ratings; verify average and Bayesian average.
+
+Hidden reviews no longer affect aggregates.
